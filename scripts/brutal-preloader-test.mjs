@@ -360,31 +360,40 @@ for (const vp of VIEWPORTS) {
     // Wait until boot-clock hits target (not wall clock after selector)
     for (;;) {
       const e = await bootElapsed();
-      if (e >= targetMs) break;
-      await page.waitForTimeout(Math.min(40, Math.max(8, targetMs - e)));
+      if (e >= targetMs - 16) break;
+      await page.waitForTimeout(Math.min(30, Math.max(5, targetMs - e)));
     }
-    const busy = await page.evaluate(
-      () => document.querySelector(".preloader")?.getAttribute("aria-busy") === "true",
-    );
-    if (!busy) {
+    const snap = await page.evaluate(() => {
+      const el = document.querySelector(".preloader");
+      const started = Number(document.documentElement.dataset.preloaderStarted || 0);
+      return {
+        busy: el?.getAttribute("aria-busy") === "true",
+        done: el?.classList.contains("is-done") || false,
+        pct: (document.querySelector(".preloader__meter-pct")?.textContent || "").trim(),
+        t: performance.now() - started,
+      };
+    });
+    if (!snap.busy || snap.done) {
       return {
         shot: null,
         checks: null,
-        pct: "",
-        t: Math.round(await bootElapsed()),
+        pct: snap.pct,
+        t: Math.round(snap.t),
         missed: true,
       };
     }
     const shot = join(OUT, `${vp.name}-${label}.png`);
-    await page.screenshot({ path: shot, fullPage: false });
-    const checks = await viewportChecks(page, vp);
-    const pct = await page.locator(".preloader__meter-pct").innerText().catch(() => "");
-    return { shot, checks, pct, t: Math.round(await bootElapsed()), missed: false };
+    // Capture visuals + geometry immediately after the clock snap
+    const [checks] = await Promise.all([
+      viewportChecks(page, vp),
+      page.screenshot({ path: shot, fullPage: false }),
+    ]);
+    return { shot, checks, pct: snap.pct, t: Math.round(snap.t), missed: false };
   };
 
   try {
     row.mid = await sampleAt("mid", 1200);
-    row.end = await sampleAt("end", 2200);
+    row.end = await sampleAt("end", 2100);
     for (const phase of ["mid", "end"]) {
       const sample = row[phase];
       if (sample.missed || !sample.checks) {

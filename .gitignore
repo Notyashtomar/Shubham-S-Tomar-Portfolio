@@ -26,3 +26,5 @@ preloader_verify_out
 *.njsproj
 *.sln
 *.sw?
+
+.vercel
